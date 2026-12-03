@@ -1,0 +1,22 @@
+name: Cargar PLACSP
+on:
+  workflow_dispatch:
+    inputs:
+      periodos:
+        description: "Periodos separados por espacios (ej: 202601 o 2024)"
+        required: true
+        default: "202601"
+jobs:
+  cargar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install "psycopg[binary]>=3.1" requests
+      - run: python ingest.py
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PERIODOS: ${{ github.event.inputs.periodos }}
