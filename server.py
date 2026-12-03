@@ -2,12 +2,11 @@ import os
 import xml.etree.ElementTree as ET
 from typing import Optional
 import httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 
 PORT = int(os.environ.get("PORT", 8000))
 
-# stateless_http=True evita errores de sesión al conectar desde clientes web como Perplexity
-mcp = FastMCP("placsp-open-data", host="0.0.0.0", port=PORT, stateless_http=True)
+mcp = MCPServer("placsp-open-data")
 
 FEEDS = {
     "licitaciones": "https://contrataciondelestado.es",
@@ -23,13 +22,11 @@ NS = {
     "cac-place-ext": "urn:dgpe:names:draft:codice-place-ext:schema:xsd:CommonAggregateComponents-2",
 }
 
-
 def _text(node: Optional[ET.Element], path: str) -> str:
     if node is None:
         return ""
     found = node.find(path, NS)
     return found.text.strip() if found is not None and found.text else ""
-
 
 def _parse_entry(entry: ET.Element) -> dict:
     folder = entry.find("cac-place-ext:ContractFolderStatus", NS)
@@ -72,7 +69,6 @@ def _parse_entry(entry: ET.Element) -> dict:
         "enlace": link_el.attrib.get("href", "") if link_el is not None else "",
     }
 
-
 async def _fetch_feed_pages(feed_url: str, max_pages: int = 2) -> list[dict]:
     entries_by_id: dict[str, dict] = {}
     url = feed_url
@@ -96,7 +92,6 @@ async def _fetch_feed_pages(feed_url: str, max_pages: int = 2) -> list[dict]:
             url = next_link.attrib.get("href", "") if next_link is not None else ""
 
     return list(entries_by_id.values())
-
 
 @mcp.tool()
 async def buscar_licitaciones_placsp(
@@ -145,6 +140,10 @@ async def buscar_licitaciones_placsp(
 
     return resultados
 
-
 if __name__ == "__main__":
-    mcp.run(transport="streamable-http")
+    mcp.run(
+        transport="streamable-http",
+        host="0.0.0.0",
+        port=PORT,
+        stateless_http=True,
+    )
