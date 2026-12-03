@@ -9,9 +9,9 @@ PORT = int(os.environ.get("PORT", 8000))
 mcp = MCPServer("placsp-open-data")
 
 FEEDS = {
-    "licitaciones": "https://contrataciondelestado.es",
-    "agregadas": "https://contrataciondelestado.es",
-    "menores": "https://contrataciondelestado.es",
+    "licitaciones": "https://contrataciondelestado.es/sindicacion/sindicacion_643/licitacionesPerfilesContratanteCompleto3.atom",
+    "agregadas": "https://contrataciondelestado.es/sindicacion/sindicacion_643/licitacionesPerfilesContratanteCompleto3.atom",
+    "menores": "https://contrataciondelestado.es/sindicacion/sindicacion_643/licitacionesPerfilesContratanteCompleto3.atom",
 }
 
 NS = {
