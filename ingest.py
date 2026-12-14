@@ -98,15 +98,19 @@ import time
 CABECERAS = {"User-Agent": "Mozilla/5.0 (compatible; consulta-plascp/1.0)"}
 LIMITE_DESCARGA = 15 * 60
 
-def cargar(sufijo, conn):
+CABECERAS = {"User-Agent": "Mozilla/5.0 (compatible; consulta-plascp/1.0)"}
+LIMITE_DESCARGA = 50 * 60
+
+
+def cargar(sufijo):
     url = f"{BASE}licitacionesPerfilesContratanteCompleto3_{sufijo}.zip"
     print(f"Descargando {url}", flush=True)
     with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
         inicio = time.time()
         total = 0
         siguiente_aviso = 25
-        with requests.get(url, stream=True, timeout=(30, 60), headers=CABECERAS) as r:
-            print(f"Respuesta HTTP {r.status_code}, tamano: {r.headers.get('Content-Length')}", flush=True)
+        with requests.get(url, stream=True, timeout=(30, 120), headers=CABECERAS) as r:
+            print(f"Respuesta HTTP {r.status_code}", flush=True)
             r.raise_for_status()
             for trozo in r.iter_content(chunk_size=1024 * 1024):
                 tmp.write(trozo)
@@ -119,33 +123,34 @@ def cargar(sufijo, conn):
         tmp.flush()
         print(f"Descarga completa: {total // (1024 * 1024)} MB en {int(time.time() - inicio)} s", flush=True)
         guardadas = 0
-        with zipfile.ZipFile(tmp.name) as z, conn.cursor() as cur:
+        with zipfile.ZipFile(tmp.name) as z, psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+            with conn.cursor() as cur:
+                cur.execute(CREAR_TABLA)
+            conn.commit()
             nombres = [n for n in z.namelist() if n.endswith(".atom")]
             print(f"{len(nombres)} ficheros .atom en el ZIP", flush=True)
             for i, nombre in enumerate(nombres, 1):
                 with z.open(nombre) as fh:
                     raiz = ET.parse(fh).getroot()
-                for e in raiz.findall("a:entry", NS):
-                    fila = leer_entrada(e)
-                    if fila and fila[0] and fila[12]:
-                        cur.execute(INSERTAR, fila)
-                        guardadas += 1
+                with conn.cursor() as cur:
+                    for e in raiz.findall("a:entry", NS):
+                        fila = leer_entrada(e)
+                        if fila and fila[0] and fila[12]:
+                            cur.execute(INSERTAR, fila)
+                            guardadas += 1
                 conn.commit()
-                if i % 20 == 0:
+                if i % 10 == 0:
                     print(f"  {i}/{len(nombres)} ficheros, {guardadas} filas", flush=True)
     print(f"{sufijo}: {guardadas} filas de obras guardadas", flush=True)
-    
+
+
 def main():
     periodos = sys.argv[1:] or os.environ.get("PERIODOS", "").split()
     if not periodos:
         print("Indica periodos, por ejemplo: 202601  o  2024")
         sys.exit(1)
-    with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
-        with conn.cursor() as cur:
-            cur.execute(CREAR_TABLA)
-        conn.commit()
-        for p in periodos:
-            cargar(p, conn)
+    for p in periodos:
+        cargar(p)
 
 
 if __name__ == "__main__":
