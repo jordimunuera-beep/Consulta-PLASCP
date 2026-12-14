@@ -93,21 +93,36 @@ def leer_entrada(e):
         enlace.attrib.get("href", "") if enlace is not None else "",
     )
 
+import time
+
+CABECERAS = {"User-Agent": "Mozilla/5.0 (compatible; consulta-plascp/1.0)"}
+LIMITE_DESCARGA = 15 * 60
 
 def cargar(sufijo, conn):
     url = f"{BASE}licitacionesPerfilesContratanteCompleto3_{sufijo}.zip"
     print(f"Descargando {url}", flush=True)
     with tempfile.NamedTemporaryFile(suffix=".zip") as tmp:
-        with requests.get(url, stream=True, timeout=600) as r:
+        inicio = time.time()
+        total = 0
+        siguiente_aviso = 25
+        with requests.get(url, stream=True, timeout=(30, 60), headers=CABECERAS) as r:
+            print(f"Respuesta HTTP {r.status_code}, tamano: {r.headers.get('Content-Length')}", flush=True)
             r.raise_for_status()
             for trozo in r.iter_content(chunk_size=1024 * 1024):
                 tmp.write(trozo)
+                total += len(trozo)
+                if total // (1024 * 1024) >= siguiente_aviso:
+                    print(f"  {total // (1024 * 1024)} MB en {int(time.time() - inicio)} s", flush=True)
+                    siguiente_aviso += 25
+                if time.time() - inicio > LIMITE_DESCARGA:
+                    raise RuntimeError("Descarga demasiado lenta, se cancela")
         tmp.flush()
+        print(f"Descarga completa: {total // (1024 * 1024)} MB en {int(time.time() - inicio)} s", flush=True)
         guardadas = 0
         with zipfile.ZipFile(tmp.name) as z, conn.cursor() as cur:
-            for nombre in z.namelist():
-                if not nombre.endswith(".atom"):
-                    continue
+            nombres = [n for n in z.namelist() if n.endswith(".atom")]
+            print(f"{len(nombres)} ficheros .atom en el ZIP", flush=True)
+            for i, nombre in enumerate(nombres, 1):
                 with z.open(nombre) as fh:
                     raiz = ET.parse(fh).getroot()
                 for e in raiz.findall("a:entry", NS):
@@ -116,9 +131,10 @@ def cargar(sufijo, conn):
                         cur.execute(INSERTAR, fila)
                         guardadas += 1
                 conn.commit()
+                if i % 20 == 0:
+                    print(f"  {i}/{len(nombres)} ficheros, {guardadas} filas", flush=True)
     print(f"{sufijo}: {guardadas} filas de obras guardadas", flush=True)
-
-
+    
 def main():
     periodos = sys.argv[1:] or os.environ.get("PERIODOS", "").split()
     if not periodos:
